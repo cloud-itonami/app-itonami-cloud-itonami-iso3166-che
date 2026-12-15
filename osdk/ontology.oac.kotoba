@@ -1,0 +1,116 @@
+; Pure Kotoba S-form Companion Ontology for cloud-itonami/app-itonami-cloud-itonami-iso3166-che
+; Conforms to kotoba/oac/v1 S-form (zero EDN reader tags, Data != Authority).
+; Primary executable OSDK SSOT: osdk/ontology.mts + osdk/runtime.mts
+
+(ontology cloud.itonami.swissmarketentrycompliance.ontology
+  (:version 1)
+  (:schema-version "kotoba/oac/v1")
+  (:status :active-companion)
+  (:as-of "2026-12-15")
+  (:authority "cloud-itonami/app-itonami-cloud-itonami-iso3166-che")
+  (:iri-base "https://itonami.cloud/ns/swiss-market-entry-compliance#")
+
+  (class :swiss-market-entry-compliance/CountryCatalog
+    (:extends [:kotoba/Resource])
+    (:implements [:swiss-market-entry-compliance/DomainGovernedArtifact])
+    (:primary-key :swiss-market-entry-compliance/entityId)
+    (:required [:swiss-market-entry-compliance/entityId :swiss-market-entry-compliance/iso3166Code :swiss-market-entry-compliance/countryName :swiss-market-entry-compliance/localName :swiss-market-entry-compliance/catalogStatus :swiss-market-entry-compliance/lastSyncedAt])
+    (:invariant "Every entry must cite a sourceUrl that was actually fetched and read on the retrievedAt timestamp; no entry may exist without spec-basis.")
+    (:meaning "Invariant enforcer across StatuteProvision and CultureCatalogEntry"))
+
+  (class :swiss-market-entry-compliance/StatuteProvision
+    (:extends [:kotoba/Resource])
+    (:implements [:swiss-market-entry-compliance/DomainGovernedArtifact])
+    (:primary-key :swiss-market-entry-compliance/entityId)
+    (:required [:swiss-market-entry-compliance/entityId :swiss-market-entry-compliance/provisionCode :swiss-market-entry-compliance/provisionText :swiss-market-entry-compliance/sourceUrl :swiss-market-entry-compliance/retrievedAt :swiss-market-entry-compliance/isVerified])
+    (:invariant "A ComplianceRegistryRecord may only advance to a MarketEntryPhase whose isRequired flag and sequenceOrder are consistent with the current ph")
+    (:meaning "Lifecycle governor for MarketEntryPhase and ComplianceRegistryRecord"))
+
+  (class :swiss-market-entry-compliance/CultureCatalogEntry
+    (:extends [:kotoba/Resource])
+    (:implements [:swiss-market-entry-compliance/DomainGovernedArtifact])
+    (:primary-key :swiss-market-entry-compliance/entityId)
+    (:required [:swiss-market-entry-compliance/entityId :swiss-market-entry-compliance/category :swiss-market-entry-compliance/itemName :swiss-market-entry-compliance/summary :swiss-market-entry-compliance/sourceUrl :swiss-market-entry-compliance/retrievedAt])
+    (:invariant "Once isImmutable is set to true on an AuditLedgerEntry, no subsequent action may modify its payloadHash, actorId, or occurredAt fields.")
+    (:meaning "Integrity guard for AuditLedgerEntry"))
+
+  (class :swiss-market-entry-compliance/MarketEntryPhase
+    (:extends [:kotoba/Resource])
+    (:implements [:swiss-market-entry-compliance/DomainGovernedArtifact])
+    (:primary-key :swiss-market-entry-compliance/entityId)
+    (:required [:swiss-market-entry-compliance/entityId :swiss-market-entry-compliance/phaseCode :swiss-market-entry-compliance/phaseLabel :swiss-market-entry-compliance/sequenceOrder :swiss-market-entry-compliance/isRequired :swiss-market-entry-compliance/governorRef])
+    (:invariant "The iso3166Code property must be a valid ISO 3166-1 alpha-3 code and must match the blueprint's :itonami.blueprint/iso3166 value (CHE for th")
+    (:meaning "Root constraint on CountryCatalog"))
+
+  (class :swiss-market-entry-compliance/ComplianceRegistryRecord
+    (:extends [:kotoba/Resource])
+    (:implements [:swiss-market-entry-compliance/DomainGovernedArtifact])
+    (:primary-key :swiss-market-entry-compliance/entityId)
+    (:required [:swiss-market-entry-compliance/entityId :swiss-market-entry-compliance/registrationNumber :swiss-market-entry-compliance/entityName :swiss-market-entry-compliance/isSme :swiss-market-entry-compliance/uidVerified :swiss-market-entry-compliance/registeredAt])
+    (:invariant "Data != Authority; requires VALIDATE_ONLY before execution.")
+    (:meaning "An entity registered in the market-entry compliance registry, tracking SME market-access status and procurement eligibility."))
+
+  (class :swiss-market-entry-compliance/AuditLedgerEntry
+    (:extends [:kotoba/Resource])
+    (:implements [:swiss-market-entry-compliance/DomainGovernedArtifact])
+    (:primary-key :swiss-market-entry-compliance/entityId)
+    (:required [:swiss-market-entry-compliance/entityId :swiss-market-entry-compliance/actionType :swiss-market-entry-compliance/actorId :swiss-market-entry-compliance/occurredAt :swiss-market-entry-compliance/payloadHash :swiss-market-entry-compliance/isImmutable])
+    (:invariant "Data != Authority; requires VALIDATE_ONLY before execution.")
+    (:meaning "An immutable audit trail entry recording a governance action, catalog mutation, or compliance decision within the actor."))
+
+  (relation :swiss-market-entry-compliance/countryHasStatuteProvisions
+    (:from :swiss-market-entry-compliance/CountryCatalog)
+    (:to :swiss-market-entry-compliance/StatuteProvision)
+    (:foreign-key :swiss-market-entry-compliance/entityId))
+
+  (relation :swiss-market-entry-compliance/countryHasCultureEntries
+    (:from :swiss-market-entry-compliance/CountryCatalog)
+    (:to :swiss-market-entry-compliance/CultureCatalogEntry)
+    (:foreign-key :swiss-market-entry-compliance/entityId))
+
+  (relation :swiss-market-entry-compliance/statuteProvisionGovernsPhase
+    (:from :swiss-market-entry-compliance/StatuteProvision)
+    (:to :swiss-market-entry-compliance/MarketEntryPhase)
+    (:foreign-key :swiss-market-entry-compliance/entityId))
+
+  (relation :swiss-market-entry-compliance/registryRecordFollowsPhase
+    (:from :swiss-market-entry-compliance/ComplianceRegistryRecord)
+    (:to :swiss-market-entry-compliance/MarketEntryPhase)
+    (:foreign-key :swiss-market-entry-compliance/entityId))
+
+  (relation :swiss-market-entry-compliance/auditEntryRecordsAction
+    (:from :swiss-market-entry-compliance/AuditLedgerEntry)
+    (:to :swiss-market-entry-compliance/ComplianceRegistryRecord)
+    (:foreign-key :swiss-market-entry-compliance/entityId))
+
+  (action :swiss-market-entry-compliance/sync-country-catalog
+    (:target :swiss-market-entry-compliance/CountryCatalog)
+    (:execution-protocol :validate-only-then-execute)
+    (:authority :none-data-only)
+    (:meaning "Re-synchronize the ISO 3166-1 alpha-3 country catalog from the authoritative source and update the lastSyncedAt timestamp."))
+
+  (action :swiss-market-entry-compliance/verify-statute-provision
+    (:target :swiss-market-entry-compliance/StatuteProvision)
+    (:execution-protocol :validate-only-then-execute)
+    (:authority :none-data-only)
+    (:meaning "Re-fetch the cited source URL, confirm the provision text matches, and set isVerified to true."))
+
+  (action :swiss-market-entry-compliance/register-market-entry-entity
+    (:target :swiss-market-entry-compliance/ComplianceRegistryRecord)
+    (:execution-protocol :validate-only-then-execute)
+    (:authority :none-data-only)
+    (:meaning "Create a new compliance registry record for an entity seeking Swiss public-sector market entry, initiating the phase workflow."))
+
+  (action :swiss-market-entry-compliance/advance-registry-phase
+    (:target :swiss-market-entry-compliance/ComplianceRegistryRecord)
+    (:execution-protocol :validate-only-then-execute)
+    (:authority :none-data-only)
+    (:meaning "Transition a registered entity to the next market-entry phase after confirming all prerequisites for the current phase are met."))
+
+  (action :swiss-market-entry-compliance/seal-audit-ledger-entry
+    (:target :swiss-market-entry-compliance/AuditLedgerEntry)
+    (:execution-protocol :validate-only-then-execute)
+    (:authority :none-data-only)
+    (:meaning "Mark an audit ledger entry as immutable after all downstream dependencies have been resolved, preventing further modification."))
+
+)
